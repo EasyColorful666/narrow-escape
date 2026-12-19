@@ -1,0 +1,18 @@
+{
+  "name": "narrow-escape-room",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Narrow Escape co-op survival room (Builda Online, TypeScript)",
+  "scripts": {
+    "mock": "builda-room-mock",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@cysj/room": "file:../typescript",
+    "@cysj/room-mock": "file:../mock/typescript"
+  },
+  "devDependencies": {
+    "typescript": "5.6.3"
+  }
+}

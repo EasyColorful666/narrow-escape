@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 3,
+  "onlineCompatibilityRevision": 1,
+  "roomTransfer": {
+    "snapshotSchemaVersion": 1,
+    "authoritativeState": [
+      "state.players",
+      "state.builds",
+      "state.nextBuildId",
+      "state.accMs",
+      "state.snapSeq"
+    ],
+    "failureRecovery": "latest-checkpoint",
+    "pauseBudgetMillis": 1000
+  },
+  "source": "server/room",
+  "roomRoute": "authoritative",
+  "roomType": "authoritative",
+  "version": "v2",
+  "tickRate": 20,
+  "matchKeys": {
+    "coop-survival": {
+      "mode": "room",
+      "teamCount": 1,
+      "teamSize": 4,
+      "publicMatchmaking": true,
+      "createPublicRoom": true,
+      "privateRoomsEnabled": true,
+      "recovery": "recoverable"
+    }
+  },
+  "roomParameters": {}
+}

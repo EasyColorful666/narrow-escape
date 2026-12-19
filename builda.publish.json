@@ -1,0 +1,35 @@
+{
+    "tagline":  "搜刮、制造、建造，在僵尸围城里活过今晚。",
+    "assetsManifestUrl":  "",
+    "assetsVersion":  "",
+    "desc":  "低多边形 3D 生存游戏：搜刮物资、制作工具与武器、搭建庇护所，用建造系统加固防线，在第一人称/越肩视角间切换，撑过一波又一波僵尸；支持单人生存与联机合作。",
+    "coverKind":  "palette",
+    "assetsBaseUrl":  "",
+    "minChromeMajor":  81,
+    "title":  "Narrow Escape",
+    "orientation":  "landscape",
+    "languages":  [
+                      "zh"
+                  ],
+    "tags":  [
+                 "unity",
+                 "survival",
+                 "zombie",
+                 "building"
+             ],
+    "category":  "survival",
+    "engine":  "unity",
+    "coverPalette":  "ember",
+    "minIOSMajor":  15,
+    "buildEntry":  "index.html",
+    "bundleSize":  26206152,
+    "buildSize":  26467721,
+    "bundleUrl":  "https://builda-godot-play.poni.fun/cysj2/release/bundles/807932c28f0db77a153b604c6f4f1143.zip",
+    "bundleEntry":  "index.html",
+    "buildPrefix":  "builds/807932c28f0db77a153b604c6f4f1143",
+    "bundleVersion":  "807932c28f0db77a153b604c6f4f1143",
+    "bundleMd5":  "63d28396d3c3aa46fc9d96f3ab693a12",
+    "onlineCompatibilityRevision":  1,
+    "onlineMode":  "online",
+    "sdkVersion":  "0.29.3"
+}
