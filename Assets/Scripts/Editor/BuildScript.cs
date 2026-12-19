@@ -14,8 +14,25 @@ namespace NarrowEscape.EditorTools
     /// </summary>
     public static class BuildScript
     {
+        private const string MenuScenePath = "Assets/Scenes/MainMenu.unity";
         private const string ScenePath = "Assets/Scenes/Main.unity";
         private const string FontAssetPath = "Assets/Resources/Fonts/ui.otf";
+
+        /// <summary>
+        /// 统一的打包场景表：主菜单永远排第一（构建后的启动场景），其后是 Build Settings 里
+        /// 其余勾选的场景（Main 等），最后兜底补 Main。任何构建入口都必须走这里，别再只打 Main。
+        /// </summary>
+        public static string[] BuildScenes()
+        {
+            var list = new System.Collections.Generic.List<string>();
+            if (File.Exists(MenuScenePath)) list.Add(MenuScenePath);
+            else Debug.LogError("[build] 缺少主菜单场景 " + MenuScenePath + "，发布包会直接进游戏！");
+            foreach (var sc in EditorBuildSettings.scenes)
+                if (sc != null && sc.enabled && File.Exists(sc.path) && !list.Contains(sc.path)) list.Add(sc.path);
+            if (!list.Contains(ScenePath) && File.Exists(ScenePath)) list.Add(ScenePath);
+            foreach (var p in list) Debug.Log("[build] scene: " + p + (p == MenuScenePath ? "  (启动场景)" : ""));
+            return list.ToArray();
+        }
 
         [MenuItem("NarrowEscape/构建 Windows（自检用）")]
         public static void BuildWindows()
@@ -25,7 +42,7 @@ namespace NarrowEscape.EditorTools
 
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { ScenePath },
+                scenes = BuildScenes(),
                 locationPathName = outDir,
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None
@@ -111,17 +128,19 @@ namespace NarrowEscape.EditorTools
             if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
             Directory.CreateDirectory(outDir);
 
-            // 场景必须按 Build Settings 里勾选的全部场景（MainMenu + Main）打包：
-            // 只打 Main 会让 WebGL 直接跳过主菜单进游戏。
-            var scenes = new System.Collections.Generic.List<string>();
-            foreach (var sc in EditorBuildSettings.scenes)
-                if (sc.enabled && File.Exists(sc.path)) scenes.Add(sc.path);
-            if (scenes.Count == 0) scenes.Add(ScenePath);
-            Debug.Log("[build] WebGL scenes: " + string.Join(", ", scenes));
+            // 场景：主菜单必须是第 0 个（启动场景），Main 紧随其后。
+            // 不能只打 Main，否则 WebGL 会直接跳过主菜单进游戏。
+            var scenes = BuildScenes();
+            if (scenes.Length == 0 || scenes[0] != MenuScenePath)
+            {
+                Debug.LogError("[build] 启动场景不是主菜单（scenes[0]=" + (scenes.Length > 0 ? scenes[0] : "空") + "），中止构建");
+                EditorApplication.Exit(1);
+                return;
+            }
 
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = scenes.ToArray(),
+                scenes = scenes,
                 locationPathName = outDir,
                 target = BuildTarget.WebGL,
                 options = BuildOptions.None

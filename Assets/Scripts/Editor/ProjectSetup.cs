@@ -17,6 +17,7 @@ namespace NarrowEscape.EditorTools
     public static class ProjectSetup
     {
         private const string ScenePath = "Assets/Scenes/Main.unity";
+        private const string MenuScenePath = "Assets/Scenes/MainMenu.unity";
         private const string MaterialDir = "Assets/Resources/Materials";
 
         [MenuItem("NarrowEscape/初始化工程")]
@@ -60,7 +61,14 @@ namespace NarrowEscape.EditorTools
             boot.Quality = 1;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            // 只保证「主菜单第一、Main 第二」，不要覆盖成只有 Main：
+            // 之前这里把 Build Settings 写成单个 Main，重新初始化后发布的包会直接跳过主菜单。
+            var list = new System.Collections.Generic.List<EditorBuildSettingsScene>();
+            if (File.Exists(MenuScenePath)) list.Add(new EditorBuildSettingsScene(MenuScenePath, true));
+            list.Add(new EditorBuildSettingsScene(ScenePath, true));
+            foreach (var sc in EditorBuildSettings.scenes)
+                if (sc != null && sc.enabled && sc.path != ScenePath && sc.path != MenuScenePath) list.Add(sc);
+            EditorBuildSettings.scenes = list.ToArray();
         }
 
         private static void ApplyPlayerSettings()
