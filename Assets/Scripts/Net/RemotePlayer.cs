@@ -16,6 +16,8 @@ namespace NarrowEscape.Net
         public bool Dead { get; private set; }
         public bool Crouching { get; private set; }
         public bool Driving { get; private set; }
+        public bool Downed { get; private set; }
+        public float DownTimer { get; private set; }
         public int VehicleIndex { get; private set; } = -1;
 
         Transform _visual;
@@ -35,6 +37,8 @@ namespace NarrowEscape.Net
         const float BubbleLife = 1.5f;
         static readonly Color NameColor = new Color(0.80f, 0.93f, 1.0f, 0.95f);
         static readonly Color NameDead = new Color(0.72f, 0.48f, 0.44f, 0.9f);
+        static readonly Color NameDowned = new Color(0.96f, 0.62f, 0.24f, 0.98f);
+        static readonly Color NameDownedDim = new Color(0.96f, 0.62f, 0.24f, 0.9f);
         static readonly Color BubbleColor = new Color(0.99f, 0.95f, 0.82f, 1f);
 
         public void Init(string uid, string name, Transform parent, Canvas tagCanvas, Camera cam)
@@ -85,10 +89,13 @@ namespace NarrowEscape.Net
         }
 
         /// <summary>写入一份来自房间快照的状态；snap=true 时立刻瞬移（初次同步）。</summary>
-        public void ApplyState(Vector3 pos, float yaw, float hp, bool dead, bool crouch, bool driving, int veh, Vector3 vel, float yawVel, bool snap = false)
+        public void ApplyState(Vector3 pos, float yaw, float hp, bool dead, bool crouch, bool driving, int veh,
+                               Vector3 vel, float yawVel, bool snap = false, bool downed = false, float downTimer = 0f)
         {
             Hp = hp;
             Dead = dead;
+            Downed = downed && !dead;
+            DownTimer = Mathf.Max(0f, downTimer);
             Crouching = crouch;
             Driving = driving;
             VehicleIndex = veh;
@@ -107,7 +114,20 @@ namespace NarrowEscape.Net
                     _rig.Animate(0.016f, Vector3.zero, 0f, true, crouch ? 1f : 0f);
                 }
             }
-            if (_tag != null) _tag.color = dead ? NameDead : NameColor;
+            if (_tag != null)
+            {
+                _tag.color = Dead ? NameDead : (Downed ? NameDowned : NameColor);
+                string want = Downed ? DisplayName + " · 倒地" : DisplayName;
+                if (_tag.text != want) _tag.text = want;
+            }
+        }
+
+        /// <summary>倒地队友被拉起（本地先清标记，不等下一次状态快照）。</summary>
+        public void MarkRevivedLocally()
+        {
+            Downed = false;
+            DownTimer = 0f;
+            if (_tag != null) _tag.text = DisplayName;
         }
 
         public void ShowBubble(string text)
@@ -136,8 +156,8 @@ namespace NarrowEscape.Net
 
                 if (_visual != null)
                 {
-                    // 倒地：朝前扑倒（和僵尸同一角度）
-                    if (Dead)
+                    // 倒地/死亡：朝前扑倒（和僵尸同一角度）
+                    if (Dead || Downed)
                     {
                         var e = _visual.localEulerAngles;
                         float cur = e.x > 180f ? e.x - 360f : e.x;
@@ -162,7 +182,7 @@ namespace NarrowEscape.Net
             var cam = _cam != null ? _cam : Camera.main;
             if (cam == null) { return; }
 
-            float h = Dead ? 0.5f : (Crouching ? 1.35f : 1.95f);
+            float h = (Dead || Downed) ? 0.5f : (Crouching ? 1.35f : 1.95f);
             Vector3 head = transform.position + Vector3.up * h;
             Vector3 sp = cam.WorldToScreenPoint(head);
             bool visible = sp.z > 0.05f && sp.x > -200f && sp.x < Screen.width + 200f && sp.y > -100f && sp.y < Screen.height + 100f;
@@ -179,8 +199,8 @@ namespace NarrowEscape.Net
                     float d = Vector3.Distance(cam.transform.position, transform.position);
                     // 太远时缩淡，避免整屏都是名字
                     float a = Mathf.Clamp01(1f - (d - 22f) / 18f) * 0.95f + 0.05f;
-                    var c = Dead ? NameDead : NameColor;
-                    _tag.color = new Color(c.r, c.g, c.b, Dead ? 0.9f : a);
+                    Color c = Dead ? NameDead : (Downed ? NameDownedDim : NameColor);
+                    _tag.color = new Color(c.r, c.g, c.b, (Dead || Downed) ? 0.95f : a);
                     _tag.fontSize = d > 28f ? 13 : 15;
                 }
             }

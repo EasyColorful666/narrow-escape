@@ -135,7 +135,7 @@ namespace NarrowEscape.Player
         public float MeleeMult() => 1f + 0.05f * LevelOf("melee");
 
         /// <summary>枪械散布/后坐：每级 -3.5%（10 级 -35%）。</summary>
-        public float GunAimMult() => Mathf.Clamp(1f - 0.035f * LevelOf("gun"), 0.55f, 1f);
+        public float GunAimMult() => Mathf.Clamp(1f - 0.035f * LevelOf("gun"), 0.55f, 1f) * NarrowEscape.Core.PlayerClass.GunMult;
 
         /// <summary>动静（脚步/挥砍/枪声的传播半径）：每级 -4%，最低留 60%。</summary>
         public float NoiseMult() => Mathf.Clamp(1f - 0.04f * LevelOf("stealth"), 0.60f, 1f);

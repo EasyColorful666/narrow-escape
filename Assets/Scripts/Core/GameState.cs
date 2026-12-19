@@ -25,7 +25,7 @@ namespace NarrowEscape
     /// </summary>
     public static class GameState
     {
-        public const int Version = 2;
+        public const int Version = 3;
         public const string FileName = "save_1.json";
 
         [Serializable]
@@ -53,6 +53,7 @@ namespace NarrowEscape
             public bool[] partBandaged, partFracture;
             public string[] partBandageItem;
             public float[] skillXp;
+            public int playerClass;
         }
 
         [Serializable]
@@ -88,6 +89,9 @@ namespace NarrowEscape
             public int day = 1;
             public float timeOfDay = 0.34f;
             public float minutesPerDay = 16f;
+            // v3：目标阶段 / 击杀数（老存档缺省：阶段 1、击杀 0）
+            public int goalStage = 1;
+            public int kills;
             public PlayerSave player = new PlayerSave();
             public ContainerSave[] containers;
             public DoorSave[] doors;
@@ -169,7 +173,7 @@ namespace NarrowEscape
             var health = player.GetComponent<PlayerHealth>();
             var pack = player.GetComponent<PlayerInventory>();
             var motor = player.GetComponent<PlayerMotor>();
-            if (health != null && health.IsDead) return false;   // 死了不存
+            if (health != null && (health.IsDead || health.IsDowned)) return false;   // 死了/倒地不存
 
             var d = new SaveData
             {
@@ -187,6 +191,7 @@ namespace NarrowEscape
             ps.yaw = t.eulerAngles.y;
             ps.stamina = motor != null ? motor.Stamina : PlayerMotor.StaminaMax;
             ps.hotbarIndex = pack != null ? pack.HotbarIndex : 0;
+            ps.playerClass = (int)Core.PlayerClass.Current;
 
             if (pack != null)
             {
@@ -254,6 +259,13 @@ namespace NarrowEscape
                 pk.Add(new PickupSave { id = lp.ItemId, count = lp.Count, px = pos.x, py = pos.y, pz = pos.z });
             }
             d.pickups = pk.ToArray();
+
+            // ---------------------------------------------------- 生存目标进度
+            if (Core.EscapeObjective.Instance != null)
+            {
+                d.goalStage = Core.EscapeObjective.Instance.Stage;
+                d.kills = Core.EscapeObjective.Instance.Kills;
+            }
 
             try
             {
@@ -323,6 +335,9 @@ namespace NarrowEscape
             var t = player.transform;
             t.position = new Vector3(ps.px, ps.py, ps.pz);
             t.rotation = Quaternion.Euler(0f, ps.yaw, 0f);
+
+            // 职业（加成实时读 Current，补回存档里的职业即可）
+            Core.PlayerClass.SetCurrent(ps.playerClass);
 
             var motor = player.GetComponent<PlayerMotor>();
             if (motor != null) motor.Stamina = ps.stamina;
@@ -406,6 +421,9 @@ namespace NarrowEscape
                     MinutesPerDay = d.minutesPerDay,
                 });
             }
+
+            // 目标阶段与击杀数（老存档缺省：阶段 1 / 0 杀）
+            Core.EscapeObjective.Instance?.Restore(d.goalStage, d.kills);
 
             summary = $"{d.clock} · 生命 {Mathf.CeilToInt(ps.hp)} · 血迹 {Mathf.CeilToInt(ps.blood)}";
             Debug.Log("[save] 已读档 · " + summary);

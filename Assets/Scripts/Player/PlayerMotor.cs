@@ -108,7 +108,7 @@ namespace NarrowEscape
             if (IsRunning && Skills != null) speed *= Skills.SprintMult();
             if (Health != null)
             {
-                if (Health.IsDead) { _planarVel = Vector3.zero; return; }
+                if (Health.IsDead || Health.IsDowned) { _planarVel = Vector3.zero; return; }
                 speed *= Health.SpeedMult();
             }
 

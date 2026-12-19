@@ -29,6 +29,8 @@ namespace NarrowEscape.UI
         Texture2D _shadeTex;
         GameObject _saveBody;
         Text _saveClock, _saveStats, _saveAt;
+        Button _classBtn;
+        Text _classDesc;
 
         void Awake()
         {
@@ -117,7 +119,41 @@ namespace NarrowEscape.UI
                 if (i == 0) _continue = btn;
             }
 
-            _hint = UiKit.Label(root, "Hint", "F4 切换第一人称  ·  Esc 暂停  ·  Q 喊叫  ·  F7 联机面板", 12,
+            // ---------------------------------------------------- 职业选择（新游戏/联机生效）
+            var classPanel = UiKit.Rect(root, "ClassPanel", new Vector2(0f, 1f), new Vector2(0f, 1f),
+                                        new Vector2(0f, 1f), new Vector2(420f, -196f), new Vector2(360f, 152f));
+            var classBg = classPanel.gameObject.AddComponent<Image>();
+            classBg.sprite = UiKit.RoundSprite;
+            classBg.type = Image.Type.Sliced;
+            classBg.color = new Color(0.05f, 0.055f, 0.06f, 0.72f);
+
+            var ct = UiKit.Label(classPanel, "CTitle", "职 业 · 新游戏 / 联机生效", 12, UiKit.Accent, TextAnchor.UpperLeft);
+            ct.rectTransform.anchorMin = ct.rectTransform.anchorMax = new Vector2(0f, 1f);
+            ct.rectTransform.pivot = new Vector2(0f, 1f);
+            ct.rectTransform.anchoredPosition = new Vector2(14f, -10f);
+            ct.rectTransform.sizeDelta = new Vector2(330f, 18f);
+
+            var cyc = UiKit.TextButton(classPanel, "职业：医生  ▸", 330f, 40f, () =>
+            {
+                PlayerClass.Selected = PlayerClass.Next(PlayerClass.Selected);
+                RefreshClass();
+            }, 17);
+            var cycRt = (RectTransform)cyc.transform;
+            cycRt.anchorMin = cycRt.anchorMax = new Vector2(0f, 1f);
+            cycRt.pivot = new Vector2(0f, 1f);
+            cycRt.anchoredPosition = new Vector2(14f, -34f);
+            _classBtn = cyc;
+
+            _classDesc = UiKit.Label(classPanel, "CDesc", "", 12, UiKit.TextDim, TextAnchor.UpperLeft);
+            _classDesc.rectTransform.anchorMin = _classDesc.rectTransform.anchorMax = new Vector2(0f, 1f);
+            _classDesc.rectTransform.pivot = new Vector2(0f, 1f);
+            _classDesc.rectTransform.anchoredPosition = new Vector2(14f, -82f);
+            _classDesc.rectTransform.sizeDelta = new Vector2(332f, 62f);
+            _classDesc.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _classDesc.verticalOverflow = VerticalWrapMode.Truncate;
+            RefreshClass();
+
+            _hint = UiKit.Label(root, "Hint", "F4 切换第一人称  ·  Esc 暂停  ·  C 制作  ·  Q 喊叫  ·  F7 联机面板", 12,
                                 new Color(0.64f, 0.62f, 0.54f), TextAnchor.UpperLeft);
             _hint.rectTransform.anchorMin = new Vector2(0f, 1f);
             _hint.rectTransform.anchorMax = new Vector2(0f, 1f);
@@ -182,6 +218,16 @@ namespace NarrowEscape.UI
             Line($"生命 {Mathf.CeilToInt(d.player.hp)}  /  血迹 {Mathf.CeilToInt(d.player.blood)}", 12, UiKit.TextDim, -36f);
             Line($"背包条目 {d.player.inventory?.Length ?? 0} 项", 12, UiKit.TextDim, -56f);
             Line(string.IsNullOrEmpty(d.savedAt) ? "" : "存于 " + d.savedAt, 10, UiKit.TextDim, -80f);
+        }
+
+        void RefreshClass()
+        {
+            if (_classBtn != null)
+            {
+                var lab = _classBtn.GetComponentInChildren<Text>();
+                if (lab != null) lab.text = "职业：" + PlayerClass.NameOf(PlayerClass.Selected) + "  ▸";
+            }
+            if (_classDesc != null) _classDesc.text = PlayerClass.DescOf(PlayerClass.Selected);
         }
 
         void Line(string text, int size, Color c, float y)

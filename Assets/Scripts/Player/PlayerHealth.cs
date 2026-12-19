@@ -51,6 +51,17 @@ namespace NarrowEscape
         public bool IsDead;
         public string DeadCause = "";
 
+        // ---------------------------------------------------------- 联机倒地 / 待救援
+        public bool IsDowned;
+        public float DownTimer;
+        public float DownDuration = 40f;
+        /// <summary>单机测试用：置真后不联机也会进倒地状态（正式逻辑看是否已连上联机房间）。</summary>
+        public static bool ForceDownedForTest;
+        public static bool AllowDowned =>
+            (Net.NetManager.Instance != null && Net.NetManager.Instance.Connected) || ForceDownedForTest;
+
+        public event System.Action DownedChanged;
+
         public readonly float[] PartHp = (float[])PartMax.Clone();
         public readonly float[] PartBleed = new float[PartCount];              // 每秒失血
         public readonly bool[] PartBandaged = new bool[PartCount];
@@ -76,7 +87,7 @@ namespace NarrowEscape
         /// <summary>通用受伤：装备减伤在"进伤口之前"折算，出血/疼痛/骨折都跟着变小。</summary>
         public void ApplyHit(int part, float amount, Kind kind)
         {
-            if (IsDead) return;
+            if (IsDead || IsDowned) return;
             part = Mathf.Clamp(part, 0, PartCount - 1);
 
             float dmg = Mathf.Max(amount, 0f) * (1f - Mathf.Clamp(ResistOf(part), 0f, 0.75f));
@@ -161,7 +172,7 @@ namespace NarrowEscape
         /// </summary>
         public bool BandageWith(int part, string itemId)
         {
-            if (IsDead) return false;
+            if (IsDead || IsDowned) return false;
             part = Mathf.Clamp(part, 0, PartCount - 1);
             if (PartBleed[part] <= 0.02f)
             {
@@ -183,15 +194,15 @@ namespace NarrowEscape
                 case 2:
                     PartBleed[part] = 0f;
                     PartBandaged[part] = true;
-                    PartHp[part] = Mathf.Min(PartHp[part] + 6f, PartMax[part]);
+                    PartHp[part] = Mathf.Min(PartHp[part] + 6f * Core.PlayerClass.MedicalMult, PartMax[part]);
                     Pain = Mathf.Max(Pain - 6f, 0f);
                     Message?.Invoke(PartName[part] + " 已用纱布包扎");
                     break;
                 default:
                     PartBleed[part] = 0f;
                     PartBandaged[part] = true;
-                    PartHp[part] = Mathf.Min(PartHp[part] + 12f, PartMax[part]);
-                    Infection = Mathf.Max(Infection - 7f, 0f);
+                    PartHp[part] = Mathf.Min(PartHp[part] + 12f * Core.PlayerClass.MedicalMult, PartMax[part]);
+                    Infection = Mathf.Max(Infection - 7f * Core.PlayerClass.MedicalMult, 0f);
                     Pain = Mathf.Max(Pain - 10f, 0f);
                     Message?.Invoke(PartName[part] + " 已用绷带包扎，感染得到控制");
                     break;
@@ -290,6 +301,20 @@ namespace NarrowEscape
         {
             if (IsDead) return;
             float dt = Time.deltaTime;
+
+            // 倒地：暂停伤情推进，只走救援倒计时；没人拉就真死
+            if (IsDowned)
+            {
+                DownTimer -= dt;
+                if (DownTimer <= 0f)
+                {
+                    IsDowned = false;
+                    DieNow("伤重不治");
+                }
+                Changed?.Invoke();
+                return;
+            }
+
             _sinceHit += dt;
 
             // 出血 → 掉血容量
@@ -312,7 +337,7 @@ namespace NarrowEscape
             // 感染推进
             if (Infection > 0f)
             {
-                Infection = Mathf.Min(Infection + InfectionRate * dt, 100f);
+                Infection = Mathf.Min(Infection + InfectionRate * Core.PlayerClass.InfectionDecayMult * dt, 100f);
                 if (Infection > 55f && !_feverWarned)
                 {
                     _feverWarned = true;
@@ -343,11 +368,66 @@ namespace NarrowEscape
         void Die(string cause)
         {
             if (IsDead) return;
+            // 联机里非即死伤害先倒地，等队友来拉；爆头/感染发作/单机直接死
+            if (!IsDowned && AllowDowned && cause != "头部重创" && cause != "感染发作")
+            {
+                EnterDowned();
+                return;
+            }
+            DieNow(cause);
+        }
+
+        void DieNow(string cause)
+        {
+            if (IsDead) return;
+            IsDowned = false;
+            DownTimer = 0f;
             IsDead = true;
             DeadCause = cause;
             Health = 0f;
             Died?.Invoke(cause);
             Message?.Invoke("你死了 —— " + cause);
+        }
+
+        /// <summary>进入倒地等待救援（联机里由致命伤触发，也可以由测试直接调用）。</summary>
+        public void EnterDowned()
+        {
+            if (IsDead || IsDowned) return;
+            IsDowned = true;
+            DownTimer = DownDuration;
+            Health = Mathf.Max(Health, 1f);
+            Pain = Mathf.Min(Pain + 20f, 100f);
+            Message?.Invoke("你倒下了 —— 等队友靠近按住 E 拉起");
+            DownedChanged?.Invoke();
+            Changed?.Invoke();
+        }
+
+        /// <summary>被队友拉起：恢复部分生命并稳住伤势。</summary>
+        public bool ReviveFromAlly(float hpFrac = 0.40f)
+        {
+            if (IsDead || !IsDowned) return false;
+            IsDowned = false;
+            DownTimer = 0f;
+            Health = Mathf.Clamp(MaxHealth * hpFrac, 10f, MaxHealth);
+            Blood = Mathf.Max(Blood, 55f);
+            Pain = Mathf.Min(Pain, 35f);
+            for (int i = 0; i < PartCount; i++)
+            {
+                PartBleed[i] = 0f;
+                if (PartHp[i] < PartMax[i] * 0.25f) PartHp[i] = PartMax[i] * 0.25f;
+            }
+            Message?.Invoke("被队友拉了起来 —— 先别冲太快");
+            DownedChanged?.Invoke();
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>篝火旁休整：缓慢回血、缓解疼痛（由 BuildPiece 的篝火每帧喂）。</summary>
+        public void RestHeal(float hpPerSec, float dt)
+        {
+            if (IsDead || IsDowned) return;
+            Health = Mathf.Min(Health + hpPerSec * dt, MaxHealth);
+            Pain = Mathf.Max(Pain - 0.8f * dt, 0f);
         }
 
         // =========================================================== 存档
@@ -375,6 +455,8 @@ namespace NarrowEscape
                 if (partFracture != null && i < partFracture.Length) PartFracture[i] = partFracture[i];
             }
             IsDead = false;
+            IsDowned = false;
+            DownTimer = 0f;
             _feverWarned = false;
             _sinceHit = 99f;
             Changed?.Invoke();

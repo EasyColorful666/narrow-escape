@@ -246,6 +246,7 @@ namespace NarrowEscape.Items
             R("vest", 1, ("scrap", 4), ("cloth", 3), ("tape", 2)),
             R("pack_portable", 1, ("cloth", 5), ("rag", 5), ("tape", 3), ("nail", 2)),
             R("pack_large", 1, ("cloth", 6), ("rag", 6), ("tape", 3), ("nail", 4)),
+            R("m416", 1, ("scrap", 8), ("plank", 2), ("tape", 3), ("wire", 3), ("nail", 6)),
         };
 
         static Recipe R(string outId, int count, params (string Id, int Count)[] cost)

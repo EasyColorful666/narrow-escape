@@ -54,6 +54,8 @@ namespace NarrowEscape.AI
         public float AttackRange = 1.55f;
         public float AttackCooldown = 1.15f;
         public bool Passive;
+        /// <summary>随生存天数/血月抬升的移速倍率（由 Horde 生成时写入）。</summary>
+        public float SpeedMult = 1f;
 
         [Header("状态")]
         public State S;
@@ -288,7 +290,7 @@ namespace NarrowEscape.AI
                     break;
 
                 case State.Wander:
-                    _desiredSpeed = _cfg.Walk;
+                    _desiredSpeed = _cfg.Walk * SpeedMult;
                     _repathT -= dt;
                     if (_repathT <= 0f)
                     {
@@ -312,7 +314,7 @@ namespace NarrowEscape.AI
                     break;
 
                 case State.Chase:
-                    _desiredSpeed = _cfg.Chase;
+                    _desiredSpeed = _cfg.Chase * SpeedMult;
                     FaceTowards(LastKnown, _cfg.Turn, dt);
                     if (distToKnown < 0.9f && !CanSee(LastKnown)) Aggro = Mathf.Max(Aggro - 0.3f, 0f);
                     if (Target != null && Vector3.Distance(transform.position, Target.position) <= AttackRange

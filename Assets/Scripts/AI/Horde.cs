@@ -26,10 +26,14 @@ namespace NarrowEscape.AI
         public int InitialCount = 4;
         public int CorpseLingerSeconds = 45;
 
+        /// <summary>血月夜袭是否进行中（HUD 时钟与其它系统读它）。</summary>
+        public static bool BloodMoonActive { get; private set; }
+
         public static readonly List<Zombie> Alive = new List<Zombie>();
 
         Transform _target;
         float _t;
+        int _warnedDay = -1;
         readonly List<Zombie> _owned = new List<Zombie>();
         readonly Dictionary<Zombie, float> _deathAt = new Dictionary<Zombie, float>();
 
@@ -43,17 +47,67 @@ namespace NarrowEscape.AI
             Debug.Log($"[horde] 开局 {_owned.Count} 只");
         }
 
+        static int CurrentDay => World.DayNight.Instance != null ? World.DayNight.Instance.Day : 1;
+
+        /// <summary>按天递增的尸群上限：血月夜翻倍（封顶 40），平常封顶 22。</summary>
+        public int CurrentMaxAlive()
+        {
+            int day = CurrentDay;
+            float baseCap = MaxAlive + Mathf.Min((day - 1) * 1.15f, 13f);
+            return Mathf.RoundToInt(BloodMoonActive ? Mathf.Min(baseCap * 2f, 40f) : Mathf.Min(baseCap, 22f));
+        }
+
+        /// <summary>补员间隔：天数越高越快；血月压到 28%，2.2 秒起步。</summary>
+        public float CurrentRespawnInterval()
+        {
+            int day = CurrentDay;
+            float baseInt = Mathf.Max(7f, RespawnInterval - (day - 1) * 0.8f);
+            return BloodMoonActive ? Mathf.Max(2.2f, baseInt * 0.28f) : baseInt;
+        }
+
         void Update()
         {
             if (_target == null) return;
 
+            // ---------------------------------------------------- 血月 / 难度曲线
+            var env = World.DayNight.Instance;
+            int day = env != null ? env.Day : 1;
+            float tod = env != null ? env.TimeOfDay : 0.5f;
+            bool night = env != null && env.IsNight();
+            bool blood = night && day % 3 == 0;
+
+            // 血月当天黄昏先预警一次（17:00~19:30）
+            if (env != null && day % 3 == 0 && tod >= 0.70f && tod < 0.82f && _warnedDay != day)
+            {
+                _warnedDay = day;
+                UI.Hud.Toast($"今晚是血月（第 {day} 天）—— 加固门窗，备好弹药");
+            }
+
+            if (blood != BloodMoonActive)
+            {
+                BloodMoonActive = blood;
+                if (blood)
+                {
+                    int wave = Mathf.Min(6 + day / 2, 12);
+                    for (int i = 0; i < wave; i++) Spawn(true);
+                    AlertNearby(_target.position, 90f);
+                    UI.Hud.Toast("血月升起 —— 今晚它们不会停");
+                }
+                else
+                {
+                    UI.Hud.Toast("血月退去 —— 天亮了");
+                }
+            }
+
             _t += Time.deltaTime;
             Prune();
 
-            if (_t >= RespawnInterval)
+            if (_t >= CurrentRespawnInterval())
             {
                 _t = 0f;
-                if (AliveRunning() < MaxAlive) Spawn(true);
+                int cap = CurrentMaxAlive();
+                int burst = BloodMoonActive ? 2 : 1;
+                for (int k = 0; k < burst && AliveRunning() < cap; k++) Spawn(true);
             }
         }
 
@@ -127,10 +181,14 @@ namespace NarrowEscape.AI
 
             if (!ok) return null;
 
+            int day = CurrentDay;
+            // 跑者比例随天数递增，血月再抬一截：前期多是蹒跚者，后期才真的逼你跑
+            float runnerP = Mathf.Clamp(0.10f + (day - 1) * 0.022f + (BloodMoonActive ? 0.14f : 0f), 0.10f, 0.46f);
             float roll = Random.value;
-            string arche = roll > 0.90f ? "runner" : (roll > 0.68f ? "shambler" : "walker");
+            string arche = roll < runnerP ? "runner" : (roll < runnerP + 0.22f ? "shambler" : "walker");
 
             var z = CreateAt(pos, arche);
+            z.SpeedMult = 1f + Mathf.Min((day - 1) * 0.015f + (BloodMoonActive ? 0.12f : 0f), 0.32f);
             z.DiedEvent += zz => _deathAt[zz] = Time.time;
             _owned.Add(z);
             return z;
@@ -207,6 +265,7 @@ namespace NarrowEscape.AI
         {
             // 场景切换/重开：别把静态列表留给下一个场景
             Alive.Clear();
+            BloodMoonActive = false;
         }
     }
 }

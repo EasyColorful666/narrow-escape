@@ -127,6 +127,16 @@ namespace NarrowEscape.World
             while (_rot < -Mathf.PI) _rot += Mathf.PI * 2f;
         }
 
+        /// <summary>某条配方的实际所需数量：工作台范围内 -25%，工程师 -25%（可叠乘，至少 1）。</summary>
+        public int NeedOf(int costIndex)
+        {
+            var def = CurrentDef;
+            if (costIndex < 0 || costIndex >= def.CostNums.Length) return 0;
+            float m = Core.PlayerClass.BuildCostMult;
+            if (BuildPiece.NearWorkbench(transform.position)) m *= 0.75f;
+            return Mathf.Max(1, Mathf.CeilToInt(def.CostNums[costIndex] * m));
+        }
+
         public string CostText()
         {
             var def = CurrentDef;
@@ -134,7 +144,7 @@ namespace NarrowEscape.World
             for (int i = 0; i < def.CostIds.Length; i++)
             {
                 int have = Pack != null ? Pack.Bag.CountOf(def.CostIds[i]) : 0;
-                parts.Add(ItemDb.NameOf(def.CostIds[i]) + " " + have + "/" + def.CostNums[i]);
+                parts.Add(ItemDb.NameOf(def.CostIds[i]) + " " + have + "/" + NeedOf(i));
             }
             return string.Join(" · ", parts);
         }
@@ -264,7 +274,7 @@ namespace NarrowEscape.World
             var def = CurrentDef;
             for (int i = 0; i < def.CostIds.Length; i++)
             {
-                int need = def.CostNums[i];
+                int need = NeedOf(i);
                 int have = Pack.Bag.CountOf(def.CostIds[i]);
                 if (have < need)
                     outList.Add(ItemDb.NameOf(def.CostIds[i]) + "×" + (need - have));
@@ -277,7 +287,7 @@ namespace NarrowEscape.World
             if (Pack == null) return false;
             var def = CurrentDef;
             for (int i = 0; i < def.CostIds.Length; i++)
-                if (!Pack.Bag.Remove(def.CostIds[i], def.CostNums[i])) return false;
+                if (!Pack.Bag.Remove(def.CostIds[i], NeedOf(i))) return false;
             Pack.NotifyChanged();
             return true;
         }
@@ -300,6 +310,8 @@ namespace NarrowEscape.World
             Placed?.Invoke(p);
 
             UI.Hud.Toast("建好 " + p.DisplayName);
+            if (Kind == "workbench") UI.Hud.Toast("工作台生效：4.5 米内建造省 25% 材料");
+            else if (Kind == "rain_catcher") UI.Hud.Toast("雨水收集器每 35 秒积 1 瓶水，靠近自动装包");
             Noise.Ping(transform.position, 9f, 0.5f);
             Sfx.PlayAt("craft", pos + Vector3.up * 0.3f, -1f, 0.06f);
 

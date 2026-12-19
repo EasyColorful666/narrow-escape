@@ -95,6 +95,16 @@ namespace NarrowEscape
                 return;
             }
 
+            // 倒地待救援：和打开面板一样停手，只留相机视角
+            if (Health != null && Health.IsDowned)
+            {
+                CancelAim(true);
+                AimBlend = Mathf.MoveTowards(AimBlend, 0f, dt / 0.13f);
+                UpdateFov(dt);
+                Prompt = null;
+                return;
+            }
+
             // 界面打开时别让点击穿到游戏里（背包里点格子顺手开枪是最烦的 bug）
             if (UI.UiFocus.Blocking)
             {

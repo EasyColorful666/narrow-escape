@@ -29,7 +29,7 @@ namespace NarrowEscape.World
 
         public static readonly string[] Order =
         {
-            "wall", "house_wall", "floor", "roof", "spike", "campfire",
+            "wall", "house_wall", "floor", "roof", "spike", "campfire", "rain_catcher", "workbench",
         };
 
         static readonly Dictionary<string, Def> Defs = new Dictionary<string, Def>
@@ -68,7 +68,19 @@ namespace NarrowEscape.World
             {
                 Kind = "campfire", Name = "篝火", Hp = 90f, Flat = 1.1f, Layer = 0,
                 CostIds = new[] { "stone", "plank" }, CostNums = new[] { 3, 1 },
-                Desc = "照亮一片地方，但火光会把附近的感染者引过来。",
+                Desc = "照亮一片地方；靠近能缓慢回血、缓解疼痛，但火光会把附近的感染者引过来。",
+            },
+            ["rain_catcher"] = new Def
+            {
+                Kind = "rain_catcher", Name = "雨水收集器", Hp = 120f, Flat = 1.3f, Layer = 0,
+                CostIds = new[] { "plank", "cloth", "scrap" }, CostNums = new[] { 2, 2, 1 },
+                Desc = "每隔一阵积一瓶水（最多存 3 瓶），靠近自动装进背包。",
+            },
+            ["workbench"] = new Def
+            {
+                Kind = "workbench", Name = "工作台", Hp = 220f, Flat = 1.8f, Layer = 0,
+                CostIds = new[] { "plank", "scrap", "nail" }, CostNums = new[] { 3, 2, 4 },
+                Desc = "4.5 米内建造省 25% 材料；工程师职业可再叠加。",
             },
         };
 
@@ -95,6 +107,30 @@ namespace NarrowEscape.World
         Transform _flame;
         float _t;
         float _spikeT;
+        int _storedWater;
+        float _waterT, _collectCd;
+        bool _nearToast;
+
+        const int WaterCap = 3;
+        const float WaterInterval = 35f;
+        const float WaterPickRange = 2.6f;
+        const float WorkbenchRadius = 4.5f;
+        const float CampRestRange = 3.2f;
+
+        /// <summary>位置附近 4.5m 内有没有建好的工作台（建造省料判定用）。</summary>
+        public static bool NearWorkbench(Vector3 pos, float radius = WorkbenchRadius)
+        {
+            float r2 = radius * radius;
+            for (int i = 0; i < All.Count; i++)
+            {
+                var b = All[i];
+                if (b == null || b.Kind != "workbench") continue;
+                Vector3 d = b.transform.position - pos;
+                d.y = 0f;
+                if (d.sqrMagnitude <= r2) return true;
+            }
+            return false;
+        }
 
         public static BuildPiece Make(string kindId, Vector3 pos, float yaw, Transform parent, bool ghost = false)
         {
@@ -151,6 +187,8 @@ namespace NarrowEscape.World
                 case "floor": BuildFloor(); break;
                 case "roof": BuildRoof(); break;
                 case "spike": BuildSpike(); break;
+                case "rain_catcher": BuildRainCatcher(); break;
+                case "workbench": BuildWorkbench(); break;
                 default: BuildCampfire(); break;
             }
 
@@ -175,6 +213,8 @@ namespace NarrowEscape.World
                 case "floor": bc.center = new Vector3(0f, 0.09f, 0f); bc.size = new Vector3(2.0f, 0.18f, 2.0f); break;
                 case "roof": bc.center = new Vector3(0f, 0.10f, 0f); bc.size = new Vector3(2.2f, 0.20f, 2.2f); break;
                 case "spike": bc.center = new Vector3(0f, 0.08f, 0f); bc.size = new Vector3(1.25f, 0.16f, 1.25f); break;
+                case "rain_catcher": bc.center = new Vector3(0f, 0.50f, 0f); bc.size = new Vector3(1.0f, 1.0f, 1.0f); break;
+                case "workbench": bc.center = new Vector3(0f, 0.48f, 0f); bc.size = new Vector3(1.72f, 0.96f, 0.84f); break;
                 default: bc.center = new Vector3(0f, 0.15f, 0f); bc.size = new Vector3(0.95f, 0.30f, 0.95f); break;
             }
         }
@@ -292,6 +332,39 @@ namespace NarrowEscape.World
             }
         }
 
+        void BuildRainCatcher()
+        {
+            // 木桶 + 上方倒锥形布漏斗 + 三根支杆
+            Cyl(0.34f, 0.78f, new Vector3(0f, 0.42f, 0f), "tint|plank|A8845C", default, 0.34f);
+            Cyl(0.37f, 0.07f, new Vector3(0f, 0.72f, 0f), Iron);
+            Cyl(0.37f, 0.07f, new Vector3(0f, 0.20f, 0f), Iron);
+            Box(new Vector3(0.88f, 0.06f, 0.88f), new Vector3(0f, 0.84f, 0f), WoodDark);
+            Cyl(0.16f, 0.36f, new Vector3(0f, 1.08f, 0f), "tint|plank|C2B89E", default, 0.58f);
+            for (int i = 0; i < 3; i++)
+            {
+                float a = Mathf.PI * 2f * i / 3f + 0.5f;
+                Box(new Vector3(0.07f, 0.80f, 0.07f),
+                    new Vector3(Mathf.Cos(a) * 0.40f, 1.05f, Mathf.Sin(a) * 0.40f), WoodDark);
+            }
+        }
+
+        void BuildWorkbench()
+        {
+            // 台面 + 四条腿 + 下层横撑
+            Box(new Vector3(1.72f, 0.10f, 0.82f), new Vector3(0f, 0.90f, 0f), WoodLight);
+            foreach (float sx in new[] { -0.76f, 0.76f })
+                foreach (float sz in new[] { -0.31f, 0.31f })
+                    Box(new Vector3(0.10f, 0.86f, 0.10f), new Vector3(sx, 0.43f, sz), WoodDark);
+            Box(new Vector3(1.60f, 0.08f, 0.08f), new Vector3(0f, 0.28f, -0.31f), WoodDark);
+            Box(new Vector3(1.60f, 0.08f, 0.08f), new Vector3(0f, 0.28f, 0.31f), WoodDark);
+            // 台钳 + 锯子 + 木料
+            Box(new Vector3(0.26f, 0.20f, 0.22f), new Vector3(0.56f, 1.04f, 0.06f), Iron);
+            Box(new Vector3(0.46f, 0.05f, 0.06f), new Vector3(0.56f, 1.16f, 0.06f), Iron);
+            Box(new Vector3(0.52f, 0.05f, 0.14f), new Vector3(-0.36f, 0.98f, 0.04f), Iron, new Vector3(0f, 24f, 0f));
+            Box(new Vector3(0.44f, 0.08f, 0.08f), new Vector3(-0.36f, 1.02f, 0.04f), WoodDark, new Vector3(0f, 24f, 0f));
+            Box(new Vector3(0.60f, 0.07f, 0.18f), new Vector3(-0.42f, 0.98f, -0.24f), Wood, new Vector3(0f, -12f, 0f));
+        }
+
         void BuildCampfire()
         {
             for (int i = 0; i < 9; i++)
@@ -346,6 +419,66 @@ namespace NarrowEscape.World
                 {
                     _spikeT = 0f;
                     Noise.Ping(transform.position, 8f, 0.5f);
+                }
+
+                // 篝火旁休整：缓慢回血、缓解疼痛
+                var pt = PlayerRef.Transform;
+                if (pt != null)
+                {
+                    Vector3 pd = pt.position - transform.position;
+                    pd.y = 0f;
+                    if (pd.sqrMagnitude <= CampRestRange * CampRestRange)
+                    {
+                        var h = pt.GetComponent<PlayerHealth>();
+                        if (h != null) h.RestHeal(0.4f, dt);
+                        if (!_nearToast)
+                        {
+                            _nearToast = true;
+                            UI.Hud.Toast("篝火旁休整：缓慢恢复生命、缓解疼痛");
+                        }
+                    }
+                    else _nearToast = false;
+                }
+            }
+            else if (Kind == "rain_catcher")
+            {
+                // 积露水：每 35 秒 +1 瓶，最多 3 瓶
+                _waterT += dt;
+                if (_waterT >= WaterInterval && _storedWater < WaterCap)
+                {
+                    _waterT = 0f;
+                    _storedWater++;
+                }
+                _collectCd = Mathf.Max(_collectCd - dt, 0f);
+                if (_storedWater > 0 && _collectCd <= 0f)
+                {
+                    var pt = PlayerRef.Transform;
+                    if (pt != null)
+                    {
+                        Vector3 pd = pt.position - transform.position;
+                        pd.y = 0f;
+                        if (pd.sqrMagnitude <= WaterPickRange * WaterPickRange)
+                        {
+                            var pack = pt.GetComponent<PlayerInventory>();
+                            if (pack != null)
+                            {
+                                _collectCd = 0.6f;
+                                int left = pack.Bag.Add("water", 1);
+                                if (left == 0)
+                                {
+                                    _storedWater--;
+                                    pack.NotifyChanged();
+                                    UI.Hud.Toast($"从雨水收集器取走矿泉水（剩 {_storedWater}/{WaterCap}）");
+                                }
+                                else if (!_nearToast)
+                                {
+                                    _nearToast = true;
+                                    UI.Hud.Toast("背包满了，装不下水");
+                                }
+                            }
+                        }
+                        else _nearToast = false;
+                    }
                 }
             }
             else if (Kind == "spike")

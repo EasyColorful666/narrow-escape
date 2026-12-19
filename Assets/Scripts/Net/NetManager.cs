@@ -66,6 +66,16 @@ namespace NarrowEscape.Net
         public readonly List<string> Log = new List<string>();
         public UI.NetPanel Panel { get; private set; }
 
+        /// <summary>当前房间里的远端队友替身（倒地救援判定用，只在主线程遍历）。</summary>
+        public IEnumerable<RemotePlayer> Remotes
+        {
+            get
+            {
+                foreach (var kv in _remotes)
+                    if (kv.Value != null) yield return kv.Value;
+            }
+        }
+
         public sealed class PlayerInfo { public string Uid; public string Name; public bool Online; }
 
         // 场景引用
@@ -475,6 +485,8 @@ namespace NarrowEscape.Net
             bool cr = _motor != null && _motor.IsCrouching;
             float hp = _health != null ? _health.Health : 100f;
             bool dead = _health != null && _health.IsDead;
+            bool downed = _health != null && _health.IsDowned;
+            float downT = _health != null ? _health.DownTimer : 0f;
 
             _stateSeq++;
             var inv = CultureInfo.InvariantCulture;
@@ -486,6 +498,8 @@ namespace NarrowEscape.Net
                 + ",\"cr\":" + (cr ? "true" : "false")
                 + ",\"hp\":" + Mathf.Clamp(hp, 0f, 100f).ToString("F1", inv)
                 + ",\"dead\":" + (dead ? "true" : "false")
+                + ",\"down\":" + (downed ? "true" : "false")
+                + ",\"dt\":" + Mathf.Max(0f, downT).ToString("F1", inv)
                 + ",\"drv\":" + (driving ? "true" : "false")
                 + ",\"veh\":" + veh.ToString(inv)
                 + ",\"vx\":" + vx.ToString("F1", inv)
@@ -494,6 +508,13 @@ namespace NarrowEscape.Net
                 + ",\"vyaw\":" + Mathf.Repeat(vyaw, 360f).ToString("F1", inv)
                 + "}";
             Send(OpState, false, json, null);
+        }
+
+        /// <summary>队友已按住 E 完成拉起：让房间广播 revive 事件（被救的人自己在回调里起身）。</summary>
+        public void SendRevive(string targetUid)
+        {
+            if (!Connected || string.IsNullOrEmpty(targetUid)) return;
+            SendEvent("\"t\":\"revive\",\"to\":\"" + EscapeJson(targetUid) + "\"");
         }
 
         /// <summary>可靠事件：fields 是不带花括号的 JSON 字段串（已含 "t"）。</summary>
@@ -681,7 +702,9 @@ namespace NarrowEscape.Net
                 t.Value<int?>("veh") ?? -1,
                 vel,
                 t.Value<float?>("vyaw") ?? 0f,
-                snap);
+                snap,
+                t.Value<bool?>("down") ?? false,
+                t.Value<float?>("dt") ?? 0f);
         }
 
         RemotePlayer GetOrCreateRemote(string uid)
@@ -709,7 +732,21 @@ namespace NarrowEscape.Net
                 case "zhit": OnRemoteZombieHit(j); break;
                 case "zdead": OnRemoteZombieDied(j); break;
                 case "shout": OnRemoteShout(j); break;
+                case "revive": OnRemoteRevive(j); break;
             }
+        }
+
+        void OnRemoteRevive(JObject j)
+        {
+            string to = j.Value<string>("to") ?? "";
+            if (string.IsNullOrEmpty(to)) return;
+            if (to == LocalUid)
+            {
+                if (_health != null && _health.ReviveFromAlly(0.40f))
+                    AddLog("队友把你拉了起来");
+                return;
+            }
+            if (_remotes.TryGetValue(to, out var rp) && rp != null) rp.MarkRevivedLocally();
         }
 
         void OnRemoteBuild(JObject j)

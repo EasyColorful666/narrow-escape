@@ -40,6 +40,8 @@ namespace NarrowEscape
 
             // 静态计数跨"重开场景"会残留，新局一进来就 blocking 会像按键坏了
             UI.UiFocus.ResetAll();
+            // 读档意图在本帧开始就定下：BuildPlayer 之后据此决定是否发职业开局物资
+            bool pendingLoad = GameState.PendingLoad && GameState.Exists;
 
             GameSettings.ParseCommandLine();
             GameSettings.EnsureLoaded();
@@ -81,6 +83,13 @@ namespace NarrowEscape
             _skillsRef = skills;
             _packRef = Player.GetComponent<PlayerInventory>();
             if (_packRef != null) _baseWeight = _packRef.Bag.MaxWeight - skills.CarryBonus();
+
+            // 新一局才发开局物资；读档由 LoadInto 按存档还原职业（不补发）
+            if (!pendingLoad)
+            {
+                PlayerClass.Current = PlayerClass.Selected;
+                PlayerClass.GiveStarterKit(_packRef);
+            }
 
             // ---------------------------------------------------- 相机
             var camGo = new GameObject("MainCamera");
@@ -155,6 +164,9 @@ namespace NarrowEscape
             var net = uiGo.AddComponent<Net.NetManager>();
             netPanel.Bind(net);
             net.Bind(Player, terrainGo.transform, cam, netPanel);
+            var revive = Player.AddComponent<Net.ReviveSystem>();
+            revive.Health = Player.GetComponent<PlayerHealth>();
+            revive.Motor = motor;
             if (Net.NetManager.PendingStart)
             {
                 Net.NetManager.PendingStart = false;
@@ -206,6 +218,19 @@ namespace NarrowEscape
             touchUi.MapUi = mapUi;
             touchUi.Pause = pause;
 
+            // ---------------------------------------------------- 制作面板 / 生存目标 / 结算
+            var craftUi = uiGo.AddComponent<UI.CraftPanel>();
+            craftUi.Pack = hud.Pack;
+            craftUi.Health = hud.Health;
+
+            var goal = uiGo.AddComponent<Core.EscapeObjective>();
+            goal.Player = Player;
+            goal.Env = Env;
+            goal.Pack = hud.Pack;
+            goal.Health = hud.Health;
+            var goalHud = uiGo.AddComponent<UI.ObjectiveHud>();
+            goalHud.Bind(goal, hud.Health);
+
             // ---------------------------------------------------- 尸群
             var hordeGo = new GameObject("Horde");
             hordeGo.transform.SetParent(transform, false);
@@ -219,7 +244,7 @@ namespace NarrowEscape
             // 主菜单现在是独立场景（MainMenu.unity）：这里不再盖菜单、也没有
             // 需要跳过的 ShowStartMenu。菜单点「继续游戏」时会把 PendingLoad 置真，
             // 世界建完后在这里读档；新游戏/直接调试则清掉标记。
-            bool pendingLoad = GameState.PendingLoad && GameState.Exists;
+            // （pendingLoad 已在协程开头算好，上面发开局物资时就用过）
             GameState.PendingLoad = false;
 
             if (pendingLoad)

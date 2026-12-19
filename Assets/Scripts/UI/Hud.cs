@@ -295,7 +295,8 @@ namespace NarrowEscape.UI
                 if (Health.IsDead && !_deathRoot.activeSelf)
                 {
                     _deathRoot.SetActive(true);
-                    _deathText.text = $"你死了 —— {Health.DeadCause}";
+                    string stats = Core.EscapeObjective.StatsLine;
+                    _deathText.text = $"你死了 —— {Health.DeadCause}" + (string.IsNullOrEmpty(stats) ? "" : "\n" + stats);
                 }
                 if (Health.IsDead && Input.GetKeyDown(KeyCode.R))
                 {
@@ -304,7 +305,12 @@ namespace NarrowEscape.UI
             }
 
             var dn = DayNight.Instance;
-            if (dn != null) UiKit.SetText(_clock, dn.ClockText());
+            if (dn != null)
+            {
+                bool bm = AI.Horde.BloodMoonActive;
+                UiKit.SetText(_clock, bm ? dn.ClockText() + "   ·   血月" : dn.ClockText());
+                _clock.color = bm ? new Color(0.86f, 0.30f, 0.24f) : UiKit.TextDim;
+            }
 
             // 开镜镜筒只给有光学瞄准镜的枪（机瞄枪盖住反而看不见照门）
             var scope = ScopeOverlay.Instance;

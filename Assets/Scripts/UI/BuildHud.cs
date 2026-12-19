@@ -207,7 +207,7 @@ namespace NarrowEscape.UI
                 for (int k = 0; k < def.CostIds.Length; k++)
                 {
                     int have = _bs.Pack != null ? _bs.Pack.Bag.CountOf(def.CostIds[k]) : 0;
-                    int need = def.CostNums[k];
+                    int need = _bs.NeedOf(k);
                     if (have < need) ok = false;
                     string nm = ItemDb.NameOf(def.CostIds[k]);
                     parts[k] = (nm.Length > 0 ? nm.Substring(0, 1) : "?") + have + "/" + need;
