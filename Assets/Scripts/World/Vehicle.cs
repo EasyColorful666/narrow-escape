@@ -524,13 +524,40 @@ namespace NarrowEscape.World
             if (Hp <= 0f) EngineOn = false;
         }
 
+        static bool IsGroundCollider(Collider col)
+        {
+            if (col == null) return false;
+            Transform t = col.transform;
+            if (t.name.StartsWith("Chunk_")) return true;
+            return t.parent != null && t.parent.name == "TerrainChunks";
+        }
+
         void OnCollisionEnter(Collision c)
         {
             if (c.collider != null && c.collider.GetComponentInParent<Zombie>() != null) return;
+            // 地面/地形不算撞车：上坡时车头或底盘压到坡面，OnCollisionEnter 也会触发，
+            // 但这是正常行驶，不该扣耐久。
+            if (IsGroundCollider(c.collider)) return;
+
+            // 只按接触面法线方向的撞击速度算伤害，并且忽略法线朝上的地面接触。
+            // 旧逻辑只看车头纵向速度，哪怕只是坡度变陡导致底盘轻碰地面，只要车速上 9m/s
+            // 就按撞墙处理，于是每次上坡都掉耐久。
+            Vector3 rel = c.relativeVelocity;
+            float impact = 0f;
+            int n = c.contactCount;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 nor = c.GetContact(i).normal;
+                if (nor.y > 0.45f) continue;        // 地面/缓坡：面朝上，不扣耐久
+                float v = Mathf.Abs(Vector3.Dot(rel, nor));
+                if (v > impact) impact = v;
+            }
+            if (n == 0) impact = Mathf.Abs(SpeedMps);
+
             float sp = Mathf.Abs(SpeedMps);
-            if (sp < 9f || _stacked > 0f) return;
+            if (impact < 7.5f || sp < 7.5f || _stacked > 0f) return;
             _stacked = 0.6f;
-            Damage((sp - 9f) * 11f);
+            Damage(Mathf.Max(impact - 7.5f, 0f) * 11f);
             if (_sfxCd <= 0f)
             {
                 _sfxCd = 0.3f;
